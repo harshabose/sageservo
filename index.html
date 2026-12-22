@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elevator servo linkage calculator</title>
+<style>
+:root{
+  --bg:#ffffff;--fg:#1a1a1a;--muted:#5e5e5e;--card:#f4f4f2;--chip:#e9e9e6;--border:#c9c9c4;
+  --ok:#3b6d11;--wn:#854f0b;--bd:#a32d2d;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#1c1c1b;--fg:#ececea;--muted:#a3a39e;--card:#262625;--chip:#32322f;--border:#474744;
+  --ok:#97c459;--wn:#ef9f27;--bd:#f09595;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:780px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;font-weight:500;margin:0 0 4px}
+p.sub{margin:0 0 14px;color:var(--muted);font-size:14px}
+svg{width:100%;height:auto;display:block;background:var(--card);border-radius:12px}
+svg text{font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--muted)}
+.dash{fill:none;stroke:var(--muted);stroke-width:.6;stroke-dasharray:3 3}
+.pt{fill:var(--bg);stroke:var(--fg);stroke-width:1}
+.elev{fill:var(--chip);stroke:var(--muted);stroke-width:1}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;margin:14px 0 4px;font-size:13px;color:var(--muted)}
+.g label{display:flex;flex-direction:column;gap:3px}
+.in{display:flex;gap:8px;align-items:center}
+input[type=number],select{font:inherit;font-size:13px;padding:4px 6px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:8px}
+.in input[type=number]{width:78px}
+.in input[type=range]{flex:1;min-width:0}
+.sv{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:12px;font-size:13px;color:var(--muted)}
+.sv label{display:flex;align-items:center;gap:6px}
+.sv input{width:76px}
+.k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.k div{background:var(--card);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--muted);line-height:1.5}
+.k div b{display:block;font-size:15px;font-weight:500;color:var(--fg)}
+.ok{color:var(--ok)!important}.wn{color:var(--wn)!important}.bd{color:var(--bd)!important}
+#note{font-size:12px;color:var(--muted);margin-top:10px}
+button{font:inherit;font-size:13px;padding:5px 12px;background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:8px;cursor:pointer}
+details{margin-top:18px;font-size:13px;color:var(--muted)}
+summary{cursor:pointer;color:var(--fg)}
+details p{margin:8px 0}
+code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
+@media(max-width:560px){.k{grid-template-columns:1fr 1fr}.g{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Elevator servo linkage calculator</h1>
+<p class="sub">Side view in the plane normal to the hinge axis. Type a value or drag a slider; settings are remembered in this browser.</p>
+
+<svg id="lk" viewBox="0 0 680 400" role="img" aria-label="Elevator control linkage side view">
+<title>Elevator control linkage with a horn tab aft of the hinge</title>
+<desc>Hinge axis with the elevator to the right. A horn tab leaves the chord line aft of the hinge and extends down to the pin. A pushrod link runs forward to a servo arm.</desc>
+<g id="gx"></g>
+</svg>
+
+<div class="g" id="ctl"></div>
+<div class="sv">
+<label>Servo continuous torque (N·m)<input type="number" id="cont" step="any" value="0.588"></label>
+<label>Peak torque (N·m)<input type="number" id="peak" step="any" value="1.961"></label>
+<label>Servo travel (deg)<input type="number" id="trav" step="any" value="120"></label>
+<button type="button" id="reset">Reset all</button>
+</div>
+<div class="k" id="ko"></div>
+<div id="note"></div>
+
+<details>
+<summary>Method and assumptions</summary>
+<p>Servo torque comes from virtual work: <code>T_servo = H × (servo lever ÷ horn lever)</code>, where each lever is the perpendicular distance from that pivot to the link line. Link force is <code>F = H ÷ horn lever</code>. The horn pin turns about the hinge axis; the horn tab leaves the chord line at <code>a</code> aft of the hinge and reaches <code>b</code> below it.</p>
+<p>The link length constraint is solved numerically at each elevator angle, so lever arms and servo arm angle are exact for the geometry entered, with no small-angle assumptions. Torque is lossless (no friction or servo gearbox efficiency).</p>
+<p>The hinge moment is assumed to vary linearly with elevator angle, from zero at neutral to the entered value at maximum travel. Real hinge moments also include a tail-angle-of-attack term, so enter a design value that covers the worst case, with margin.</p>
+<p>Link buckling is Euler, pinned ends, E = 100 GPa (solid round carbon rod). The model is planar: it is exact only when the servo shaft is parallel to the hinge axis. A skewed servo needs a 3D check.</p>
+<p>Servo defaults (0.588 N·m continuous, 1.961 N·m peak, 120° travel) are MKS Z1500-family listings. Replace them with your part's datasheet values.</p>
+</details>
+</main>
+<script>
+(function(){
+var $=function(id){return document.getElementById(id)};
+var E=100000,KEY='servoLinkage.v1';
+var defs=[
+['a','Horn base aft of hinge a (mm)',-25,25,0.5,8],
+['b','Pin below chord line b (mm)',-40,40,0.5,18],
+['r','Servo arm r (mm)',6,30,0.5,12],
+['L','Link length L (mm)',40,160,1,80],
+['ld','Link rod dia (mm)',2,6,0.5,3],
+['dm','Max elevator travel (deg)',10,35,1,25],
+['H','Hinge moment at max travel (N·m)',0.1,2,0.05,0.9],
+['dl','Pose: elevator angle (deg)',-25,25,0.5,0]
+];
+var extras=[['cont',0.588],['peak',1.961],['trav',120]];
+var html='';
+defs.forEach(function(d){html+='<label>'+d[1]+'<div class="in"><input type="number" id="'+d[0]+'" step="'+d[4]+'" value="'+d[5]+'"><input type="range" id="'+d[0]+'_s" min="'+d[2]+'" max="'+d[3]+'" step="'+d[4]+'" value="'+d[5]+'" aria-label="'+d[1]+' slider"></div></label>'});
+html+='<label>Servo shaft sits<select id="sd"><option value="-1">on the lower side of the link</option><option value="1">on the upper side of the link</option></select></label>';
+html+='<label>Neutral link direction<select id="dir"><option value="c">parallel to the chord line</option><option value="p">perpendicular to hinge-to-pin line</option></select></label>';
+$('ctl').innerHTML=html;
+
+function save(){try{var o={};defs.forEach(function(d){o[d[0]]=$(d[0]).value});extras.forEach(function(e){o[e[0]]=$(e[0]).value});o.sd=$('sd').value;o.dir=$('dir').value;localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(!o)return;defs.forEach(function(d){if(o[d[0]]!==undefined){$(d[0]).value=o[d[0]];var x=parseFloat(o[d[0]]);if(isFinite(x))$(d[0]+'_s').value=x}});extras.forEach(function(e){if(o[e[0]]!==undefined)$(e[0]).value=o[e[0]]});if(o.sd)$('sd').value=o.sd;if(o.dir)$('dir').value=o.dir}catch(e){}}
+
+function mk(p){
+ var P0=[p.a,-p.b],d=Math.hypot(P0[0],P0[1]);
+ var u0=p.dir==='c'?[-1,0]:[P0[1]/d,-P0[0]/d],w=[-u0[1],u0[0]];
+ var Ps0=[P0[0]+p.L*u0[0],P0[1]+p.L*u0[1]];
+ var S=[Ps0[0]-p.s*p.r*w[0],Ps0[1]-p.s*p.r*w[1]];
+ var a0=[Ps0[0]-S[0],Ps0[1]-S[1]];
+ function rot(v,A){A*=Math.PI/180;return[v[0]*Math.cos(A)+v[1]*Math.sin(A),-v[0]*Math.sin(A)+v[1]*Math.cos(A)]}
+ function Ph(dl){return rot(P0,dl)}
+ function Ps(th){var v=rot(a0,th);return[S[0]+v[0],S[1]+v[1]]}
+ function f(dl,th){var h=Ph(dl),q=Ps(th);return Math.hypot(h[0]-q[0],h[1]-q[1])-p.L}
+ function solve(dl){var th=0;for(var i=0;i<80;i++){var e=1e-4,v=f(dl,th),dv=(f(dl,th+e)-v)/e;if(Math.abs(dv)<1e-9)break;var st=v/dv;th-=st;if(Math.abs(st)<1e-10)break}return Math.abs(f(dl,th))<1e-3?th:NaN}
+ function cr(x,y){return x[0]*y[1]-x[1]*y[0]}
+ function ev(dl,H){var th=solve(dl),h=Ph(dl),q=Ps(th);var u=[(q[0]-h[0])/p.L,(q[1]-h[1])/p.L];
+  var ah=Math.abs(cr(h,u));var F=ah>1e-6?Math.abs(H)*1000/ah:Infinity;
+  var as=Math.abs(cr([q[0]-S[0],q[1]-S[1]],u));
+  var tilt=Math.acos(Math.max(-1,Math.min(1,u[0]*u0[0]+u[1]*u0[1])))*180/Math.PI;
+  return{th:th,F:F,Ts:F*as/1000,tilt:tilt,h:h,q:q}}
+ return{S:S,d:d,u0:u0,P0:P0,ev:ev,lever0:Math.abs(cr(P0,u0))};
+}
+function cls(x){return x<=0.7?'ok':(x<=1?'wn':'bd')}
+
+function update(){
+ var v=function(id){return parseFloat($(id).value)};
+ var a=v('a'),b=v('b'),r=v('r'),L=v('L'),ld=v('ld'),dm=v('dm'),Hm=v('H'),dlr=v('dl'),CONT=v('cont'),PEAK=v('peak'),TRAVEL=v('trav');
+ var s=+$('sd').value,dir=$('dir').value;
+ if([a,b,r,L,ld,dm,Hm,dlr,CONT,PEAK,TRAVEL].some(function(x){return !isFinite(x)}))return;
+ if(r<=0||L<=0||ld<=0||dm<=0||Hm<=0||CONT<=0||PEAK<=0){$('note').textContent='r, L, rod diameter, max travel, hinge moment and servo torques must be above zero.';return}
+ if(Math.hypot(a,b)<5){$('note').textContent='Pin is within 5 mm of the hinge axis: move it out.';return}
+ var ps=$('dl_s');ps.min=-dm;ps.max=dm;
+ var dl=Math.max(-dm,Math.min(dm,dlr));
+ var m=mk({a:a,b:b,L:L,r:r,s:s,dir:dir}),d=m.d,S=m.S;
+ var Hp=Hm*dl/dm,cur=m.ev(dl,Hp),A=m.ev(dm,Hm),B=m.ev(-dm,Hm);
+ if(![A.th,B.th,cur.th,A.Ts,B.Ts].every(isFinite)){$('note').textContent='The link cannot reach this travel with these lengths (no linkage solution). Change L, r, a or b.';return}
+ var trav=Math.abs(A.th-B.th),Tw=Math.max(A.Ts,B.Ts),Fw=Math.max(A.F,B.F),tw=Math.max(A.tilt,B.tilt);
+ var I=Math.PI*Math.pow(ld,4)/64,Pcr=Math.PI*Math.PI*E*I/(L*L),SF=Pcr/Fw;
+ var xmin=Math.min(S[0]-r,-d,-10),xmax=66,zmax=Math.max(S[1]+r,d,10),zmin=Math.min(S[1]-r,-d,-10);
+ var sc=Math.min(3.5,640/(xmax-xmin+12),330/(zmax-zmin+12));
+ var hx=20+(-xmin+6)*sc,hy=34+(zmax+6)*sc;
+ $('lk').setAttribute('viewBox','0 0 680 '+Math.round(Math.max(240,60+(zmax-zmin+12)*sc)));
+ function X(x){return (hx+x*sc).toFixed(1)}
+ function Y(z){return (hy-z*sc).toFixed(1)}
+ function rot(x,z,Aa){Aa*=Math.PI/180;return[x*Math.cos(Aa)+z*Math.sin(Aa),-x*Math.sin(Aa)+z*Math.cos(Aa)]}
+ var el=[[0,4],[62,0.6],[62,-0.6],[0,-4]].map(function(p){return rot(p[0],p[1],dl)}).map(function(p){return X(p[0])+','+Y(p[1])}).join(' ');
+ var h=cur.h,q=cur.q,P0=m.P0,u0=m.u0;
+ var base=rot(a,0,dl);
+ function mid(u,w){return[(u[0]+w[0])/2,(u[1]+w[1])/2]}
+ var mh=mid(base,h),ml=mid(h,q),ma=mid(S,q),te=rot(62,0,dl);
+ var nl=[P0[0]+L*u0[0],P0[1]+L*u0[1]];
+ var g='';
+ g+='<line class="dash" x1="'+X(P0[0])+'" y1="'+Y(P0[1])+'" x2="'+X(nl[0])+'" y2="'+Y(nl[1])+'"/>';
+ g+='<line class="dash" x1="'+X(0)+'" y1="'+Y(0)+'" x2="'+X(h[0])+'" y2="'+Y(h[1])+'"/>';
+ g+='<circle class="dash" cx="'+X(0)+'" cy="'+Y(0)+'" r="'+(d*sc).toFixed(1)+'"/>';
+ g+='<circle class="dash" cx="'+X(S[0])+'" cy="'+Y(S[1])+'" r="'+(r*sc).toFixed(1)+'"/>';
+ g+='<polygon class="elev" points="'+el+'"/>';
+ g+='<line x1="'+X(base[0])+'" y1="'+Y(base[1])+'" x2="'+X(h[0])+'" y2="'+Y(h[1])+'" stroke="#1D9E75" stroke-width="3" stroke-linecap="round"/>';
+ g+='<line x1="'+X(h[0])+'" y1="'+Y(h[1])+'" x2="'+X(q[0])+'" y2="'+Y(q[1])+'" stroke="#D85A30" stroke-width="2.5" stroke-linecap="round"/>';
+ g+='<line x1="'+X(S[0])+'" y1="'+Y(S[1])+'" x2="'+X(q[0])+'" y2="'+Y(q[1])+'" stroke="#7F77DD" stroke-width="3" stroke-linecap="round"/>';
+ [[0,0,5],[h[0],h[1],3.5],[q[0],q[1],3.5],[S[0],S[1],5]].forEach(function(c){g+='<circle class="pt" cx="'+X(c[0])+'" cy="'+Y(c[1])+'" r="'+c[2]+'"/>'});
+ g+='<text x="'+X(0)+'" y="'+(hy-26)+'" text-anchor="middle">hinge axis</text>';
+ g+='<text x="'+X(te[0])+'" y="'+(+Y(te[1])-12)+'" text-anchor="middle">elevator</text>';
+ g+='<text x="'+(+X(mh[0])+8)+'" y="'+(+Y(mh[1])+4)+'">horn tab</text>';
+ g+='<text x="'+X(ml[0])+'" y="'+(+Y(ml[1])-9)+'" text-anchor="middle">link L</text>';
+ g+='<text x="'+(+X(ma[0])-8)+'" y="'+(+Y(ma[1])+4)+'" text-anchor="end">arm r</text>';
+ var lower=S[1]<(P0[1]+nl[1])/2;
+ g+='<text x="'+X(S[0])+'" y="'+(lower?+Y(S[1])+r*sc+18:+Y(S[1])-r*sc-10)+'" text-anchor="middle">servo shaft</text>';
+ $('gx').innerHTML=g;
+ function pc(T){return (100*T/CONT).toFixed(0)+'% of continuous'}
+ var zS=S[1],fw=-S[0];
+ var lang=Math.atan2(u0[1],-u0[0])*180/Math.PI;
+ var asym=Math.abs(A.Ts-B.Ts)/Math.max(A.Ts,B.Ts);
+ $('ko').innerHTML=
+  '<div>Servo shaft vs hinge axis<b>'+Math.abs(fw).toFixed(1)+' mm '+(fw>=0?'forward':'aft')+'</b>'+Math.abs(zS).toFixed(1)+' mm '+(zS<0?'below':'above')+'</div>'+
+  '<div>Servo travel needed<b class="'+(trav>TRAVEL?'bd':'ok')+'">'+trav.toFixed(0)+'° of '+TRAVEL+'°</b>r/d = '+(r/d).toFixed(2)+'</div>'+
+  '<div>Worst servo torque<b class="'+cls(Tw/CONT)+'">'+Tw.toFixed(2)+' N·m</b>'+pc(Tw)+'; '+(100*Tw/PEAK).toFixed(0)+'% of peak</div>'+
+  '<div>Torque at +/- max<b>'+A.Ts.toFixed(2)+' / '+B.Ts.toFixed(2)+'</b>N·m, '+(100*asym).toFixed(0)+'% apart (+ = trailing edge down)</div>'+
+  '<div>Worst link force<b>'+Fw.toFixed(0)+' N</b>'+ld+' mm rod buckles at '+Pcr.toFixed(0)+' N (SF '+SF.toFixed(1)+')</div>'+
+  '<div>Link tilt, worst<b class="'+(tw>15?'wn':'ok')+'">'+tw.toFixed(1)+'°</b>from the neutral link line</div>'+
+  '<div>This pose<b>'+dl.toFixed(1)+'° elevator</b>servo arm at '+cur.th.toFixed(1)+'°; '+cur.Ts.toFixed(2)+' N·m</div>'+
+  '<div>Horn lever at neutral<b>'+m.lever0.toFixed(1)+' mm</b>pin radius from hinge '+d.toFixed(1)+' mm</div>'+
+  '<div>Neutral link direction<b>'+Math.abs(lang).toFixed(1)+'° '+(lang<0?'down':'up')+'</b>from the chord line, forward</div>';
+ $('note').textContent='Rod buckling uses E = 100 GPa, pinned ends. Hinge moment is assumed linear in elevator angle. The horn tab turns with the elevator about the hinge axis.';
+ save();
+}
+
+defs.forEach(function(d){
+ var id=d[0],n=$(id),s=$(id+'_s');
+ n.addEventListener('input',function(){var x=parseFloat(n.value);if(isFinite(x))s.value=x;update()});
+ s.addEventListener('input',function(){n.value=s.value;update()});
+});
+$('dl').addEventListener('change',function(){var dm=parseFloat($('dm').value),x=parseFloat($('dl').value);if(isFinite(dm)&&isFinite(x)){$('dl').value=Math.max(-dm,Math.min(dm,x));$('dl_s').value=$('dl').value;update()}});
+['sd','dir','cont','peak','trav'].forEach(function(i){$(i).addEventListener('input',update)});
+$('reset').addEventListener('click',function(){
+ defs.forEach(function(d){$(d[0]).value=d[5];$(d[0]+'_s').value=d[5]});
+ extras.forEach(function(e){$(e[0]).value=e[1]});
+ $('sd').value='-1';$('dir').value='c';update();
+});
+load();update();
+})();
+</script>
+</body>
+</html>
