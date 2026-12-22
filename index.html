@@ -37,7 +37,7 @@ input[type=number],select{font:inherit;font-size:13px;padding:4px 6px;background
 .k div b{display:block;font-size:15px;font-weight:500;color:var(--fg)}
 .ok{color:var(--ok)!important}.wn{color:var(--wn)!important}.bd{color:var(--bd)!important}
 #note{font-size:12px;color:var(--muted);margin-top:10px}
-button{font:inherit;font-size:13px;padding:5px 12px;background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:8px;cursor:pointer}
+button{margin-right:6px;font:inherit;font-size:13px;padding:5px 12px;background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:8px;cursor:pointer}
 details{margin-top:18px;font-size:13px;color:var(--muted)}
 summary{cursor:pointer;color:var(--fg)}
 details p{margin:8px 0}
@@ -60,8 +60,10 @@ code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
 <div class="sv">
 <label>Servo continuous torque (N·m)<input type="number" id="cont" step="any" value="0.588"></label>
 <label>Peak torque (N·m)<input type="number" id="peak" step="any" value="1.961"></label>
-<label>Servo travel (deg)<input type="number" id="trav" step="any" value="120"></label>
+<label>Servo travel (deg)<input type="number" id="trav" step="any" value="90"></label>
 <button type="button" id="reset">Reset all</button>
+<button type="button" id="snp">Save PNG at +max</button>
+<button type="button" id="snm">Save PNG at -max</button>
 </div>
 <div class="k" id="ko"></div>
 <div id="note"></div>
@@ -72,37 +74,41 @@ code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
 <p>Servo position can be set two ways. In shaft-position mode you type how far forward of the hinge axis and how far below the chord line the servo shaft sits; the link length follows from the tangent condition <code>L = √(D² − r²)</code>, where D is the neutral pin-to-shaft distance, and the servo arm is set perpendicular to the link at neutral. In link-length mode you type L and the shaft position follows. The unused boxes show the computed values and are locked.</p>
 <p>The link length constraint is solved numerically at each elevator angle, so lever arms and servo arm angle are exact for the geometry entered, with no small-angle assumptions. Torque is lossless (no friction or servo gearbox efficiency).</p>
 <p>The hinge moment is assumed to vary linearly with elevator angle, from zero at neutral to the entered value at maximum travel. Real hinge moments also include a tail-angle-of-attack term, so enter a design value that covers the worst case, with margin.</p>
+<p>The "servo can hold" card holds the hinge moment constant over the whole elevator sweep, finds the worst servo torque anywhere in it, and divides the servo ratings by that torque per N·m. It does not depend on how well you know H, so it is the number to compare against your real hinge moment. The colour is a rule of thumb: green at 2x or more on peak, amber at 1.3x to 2x, red below that. Continuous torque applies to sustained loads such as cruise trim, and peak to short full-deflection events; check your datasheet for thermal limits.</p>
 <p>Link buckling is Euler, pinned ends, E = 100 GPa (solid round carbon rod). The model is planar: it is exact only when the servo shaft is parallel to the hinge axis. A skewed servo needs a 3D check.</p>
-<p>Servo defaults (0.588 N·m continuous, 1.961 N·m peak, 120° travel) are MKS Z1500-family listings. Replace them with your part's datasheet values.</p>
+<p>Sign convention: a positive elevator angle is trailing edge down. Angles in the picture are clockwise-positive, and the "+max" and "-max" PNG buttons save the pose at plus and minus the maximum elevator travel, with all settings, results and these notes in the image.</p>
+<p>Servo defaults (0.588 N·m continuous and 1.961 N·m peak, MKS Z1500-family listings; 90° travel from your datasheet) are only starting values. Replace them with your part's datasheet values.</p>
 </details>
 </main>
 <script>
 (function(){
 var $=function(id){return document.getElementById(id)};
-var E=100000,KEY='servoLinkage.v1';
+var E=100000,KEY='servoLinkage.v1',SC=2,PW=760;
 var defs=[
-['a','Horn base aft of hinge a (mm)',-25,25,0.5,8],
-['b','Pin below chord line b (mm)',-40,40,0.5,18],
-['r','Servo arm r (mm)',6,30,0.5,12],
-['L','Link length L (mm)',40,160,1,80],
-['sx','Servo shaft forward of hinge (mm)',20,160,1,72],
-['sz','Servo shaft below chord line (mm)',-40,80,1,30],
+['a','Horn base aft of hinge a (mm)',-50,60,0.5,36],
+['b','Pin below chord line b (mm)',-40,60,0.5,30],
+['r','Servo arm r (mm)',6,40,0.5,22],
+['L','Link length L (mm)',40,300,1,196],
+['sx','Servo shaft forward of hinge (mm)',20,250,1,161],
+['sz','Servo shaft below chord line (mm)',-40,80,1,20],
 ['ld','Link rod dia (mm)',2,6,0.5,3],
 ['dm','Max elevator travel (deg)',10,35,1,25],
-['H','Hinge moment at max travel (N·m)',0.1,2,0.05,0.9],
+['H','Hinge moment at max travel (N·m)',0.1,2,0.05,0.4],
 ['dl','Pose: elevator angle (deg)',-25,25,0.5,0]
 ];
-var extras=[['cont',0.588],['peak',1.961],['trav',120]];
+var extras=[['cont',0.588],['peak',1.961],['trav',90]];
 var html='';
 defs.forEach(function(d){html+='<label>'+d[1]+'<div class="in"><input type="number" id="'+d[0]+'" step="'+d[4]+'" value="'+d[5]+'"><input type="range" id="'+d[0]+'_s" min="'+d[2]+'" max="'+d[3]+'" step="'+d[4]+'" value="'+d[5]+'" aria-label="'+d[1]+' slider"></div></label>'});
 html+='<label>Position the servo by<select id="pm"><option value="pos">shaft position (link length follows)</option><option value="L">link length (shaft position follows)</option></select></label>';
 html+='<label>Servo shaft sits<select id="sd"><option value="-1">on the lower side of the link</option><option value="1">on the upper side of the link</option></select></label>';
 html+='<label>Neutral link direction<select id="dir"><option value="c">parallel to the chord line</option><option value="p">perpendicular to hinge-to-pin line</option></select></label>';
 $('ctl').innerHTML=html;
+$('sd').value='1';
 
 function save(){try{var o={};defs.forEach(function(d){o[d[0]]=$(d[0]).value});extras.forEach(function(e){o[e[0]]=$(e[0]).value});o.sd=$('sd').value;o.dir=$('dir').value;o.pm=$('pm').value;localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
 function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(!o)return;defs.forEach(function(d){if(o[d[0]]!==undefined){$(d[0]).value=o[d[0]];var x=parseFloat(o[d[0]]);if(isFinite(x))$(d[0]+'_s').value=x}});extras.forEach(function(e){if(o[e[0]]!==undefined)$(e[0]).value=o[e[0]]});if(o.sd)$('sd').value=o.sd;if(o.dir)$('dir').value=o.dir;if(o.pm)$('pm').value=o.pm}catch(e){}}
 
+/* ---------- kinematics ---------- */
 function mk(p){
  var P0=[p.a,-p.b],d=Math.hypot(P0[0],P0[1]);
  var L=p.L,u0,w,Ps0,S;
@@ -136,72 +142,217 @@ function mk(p){
 }
 function cls(x){return x<=0.7?'ok':(x<=1?'wn':'bd')}
 
-function update(){
+/* ---------- inputs and results (independent of the drawing) ---------- */
+function readP(){
  var v=function(id){return parseFloat($(id).value)};
- var a=v('a'),b=v('b'),r=v('r'),L=v('L'),sx=v('sx'),sz=v('sz'),ld=v('ld'),dm=v('dm'),Hm=v('H'),dlr=v('dl'),CONT=v('cont'),PEAK=v('peak'),TRAVEL=v('trav');
- var s=+$('sd').value,dir=$('dir').value,pm=$('pm').value;
- if([a,b,r,L,sx,sz,ld,dm,Hm,dlr,CONT,PEAK,TRAVEL].some(function(x){return !isFinite(x)}))return;
- if(r<=0||(pm==='L'&&L<=0)||ld<=0||dm<=0||Hm<=0||CONT<=0||PEAK<=0){$('note').textContent='r, L, rod diameter, max travel, hinge moment and servo torques must be above zero.';return}
- if(Math.hypot(a,b)<5){$('note').textContent='Pin is within 5 mm of the hinge axis: move it out.';return}
- var ps=$('dl_s');ps.min=-dm;ps.max=dm;
- var dl=Math.max(-dm,Math.min(dm,dlr));
- ['L','L_s'].forEach(function(i){$(i).disabled=(pm==='pos')});
- ['sx','sx_s','sz','sz_s'].forEach(function(i){$(i).disabled=(pm==='L')});
- $('dir').disabled=(pm==='pos');
- var m=mk({a:a,b:b,L:L,r:r,s:s,dir:dir,pm:pm,sx:sx,sz:sz});
- if(!m){$('note').textContent='The servo shaft is too close to the horn pin for this arm length r. Move the shaft further away or shorten r.';return}
- var d=m.d,S=m.S;L=m.L;
- if(pm==='pos'){$('L').value=L.toFixed(1);$('L_s').value=L}else{$('sx').value=(-S[0]).toFixed(1);$('sx_s').value=-S[0];$('sz').value=(-S[1]).toFixed(1);$('sz_s').value=-S[1]}
- var Hp=Hm*dl/dm,cur=m.ev(dl,Hp),A=m.ev(dm,Hm),B=m.ev(-dm,Hm);
- if(![A.th,B.th,cur.th,A.Ts,B.Ts].every(isFinite)){$('note').textContent='The link cannot reach this travel with these lengths (no linkage solution). Change L, r, a or b.';return}
- var trav=Math.abs(A.th-B.th),Tw=Math.max(A.Ts,B.Ts),Fw=Math.max(A.F,B.F),tw=Math.max(A.tilt,B.tilt);
- var I=Math.PI*Math.pow(ld,4)/64,Pcr=Math.PI*Math.PI*E*I/(L*L),SF=Pcr/Fw;
+ var p={a:v('a'),b:v('b'),r:v('r'),L:v('L'),sx:v('sx'),sz:v('sz'),ld:v('ld'),dm:v('dm'),H:v('H'),dl:v('dl'),cont:v('cont'),peak:v('peak'),trav:v('trav'),s:+$('sd').value,dir:$('dir').value,pm:$('pm').value};
+ var bad=['a','b','r','L','sx','sz','ld','dm','H','dl','cont','peak','trav'].some(function(k){return !isFinite(p[k])});
+ return bad?null:p;
+}
+function calc(p){
+ if(p.r<=0||(p.pm==='L'&&p.L<=0)||p.ld<=0||p.dm<=0||p.H<=0||p.cont<=0||p.peak<=0)return{err:'r, L, rod diameter, max travel, hinge moment and servo torques must be above zero.'};
+ if(Math.hypot(p.a,p.b)<5)return{err:'Pin is within 5 mm of the hinge axis: move it out.'};
+ var m=mk(p);
+ if(!m)return{err:'The servo shaft is too close to the horn pin for this arm length r. Move the shaft further away or shorten r.'};
+ var A=m.ev(p.dm,p.H),B=m.ev(-p.dm,p.H);
+ if(![A.th,B.th,A.Ts,B.Ts].every(isFinite))return{err:'The link cannot reach this travel with these lengths (no linkage solution). Change L, r, a or b.'};
+ var c={p:p,m:m,A:A,B:B};
+ c.trav=Math.abs(A.th-B.th);c.Tw=Math.max(A.Ts,B.Ts);c.Fw=Math.max(A.F,B.F);c.tw=Math.max(A.tilt,B.tilt);
+ var Tsw=0;for(var k=-p.dm;k<=p.dm+1e-9;k+=1){var es=m.ev(k,p.H);if(isFinite(es.Ts))Tsw=Math.max(Tsw,es.Ts)}
+ c.ratio=Tsw/p.H;c.Hc=p.cont/c.ratio;c.Hpk=p.peak/c.ratio;c.mc=c.Hc/p.H;c.mp=c.Hpk/p.H;
+ var I=Math.PI*Math.pow(p.ld,4)/64;c.Pcr=Math.PI*Math.PI*E*I/(m.L*m.L);c.SF=c.Pcr/c.Fw;
+ c.asym=Math.abs(A.Ts-B.Ts)/Math.max(A.Ts,B.Ts);
+ return c;
+}
+/* result cards at pose dl: [title, big value, detail, colour class] */
+function cardsAt(c,dl){
+ var p=c.p,m=c.m,Hp=p.H*dl/p.dm,cur=m.ev(dl,Hp);
+ if(!isFinite(cur.th)||!isFinite(cur.Ts))return null;
+ var d=m.d,S=m.S,L=m.L,u0=m.u0,A=c.A,B=c.B,fw=-S[0],zS=S[1],lang=Math.atan2(u0[1],-u0[0])*180/Math.PI;
+ var pcs=function(T){return (100*T/p.cont).toFixed(0)+'% of continuous'};
+ return{cur:cur,Hp:Hp,list:[
+  ['Servo shaft vs hinge axis',Math.abs(fw).toFixed(1)+' mm '+(fw>=0?'forward':'aft'),Math.abs(zS).toFixed(1)+' mm '+(zS<0?'below':'above')+' chord line; link L = '+L.toFixed(1)+' mm',''],
+  ['Servo travel needed',c.trav.toFixed(0)+'° of '+p.trav+'°','r/d = '+(p.r/d).toFixed(2),c.trav>p.trav?'bd':'ok'],
+  ['Worst servo torque',c.Tw.toFixed(2)+' N·m',pcs(c.Tw)+'; '+(100*c.Tw/p.peak).toFixed(0)+'% of peak',cls(c.Tw/p.cont)],
+  ['Torque at +/- max',A.Ts.toFixed(2)+' / '+B.Ts.toFixed(2),'N·m, '+(100*c.asym).toFixed(0)+'% apart (+ = trailing edge down)',''],
+  ['Worst link force',c.Fw.toFixed(0)+' N',p.ld+' mm rod buckles at '+c.Pcr.toFixed(0)+' N (SF '+c.SF.toFixed(1)+')',''],
+  ['Servo can hold hinge moment up to',c.Hc.toFixed(2)+' N·m cont / '+c.Hpk.toFixed(2)+' peak','your H = '+p.H.toFixed(2)+': margin ×'+c.mc.toFixed(1)+' on continuous, ×'+c.mp.toFixed(1)+' on peak',(c.mp>=2?'ok':(c.mp>=1.3?'wn':'bd'))],
+  ['Link tilt, worst',c.tw.toFixed(1)+'°','from the neutral link line',c.tw>15?'wn':'ok'],
+  ['This pose',dl.toFixed(1)+'° elevator','servo arm at '+cur.th.toFixed(1)+'°; hinge moment '+Hp.toFixed(2)+' N·m; servo torque '+cur.Ts.toFixed(2)+' N·m; link force '+(isFinite(cur.F)?cur.F.toFixed(0):'inf')+' N',''],
+  ['Horn lever at neutral',m.lever0.toFixed(1)+' mm','pin radius from hinge '+d.toFixed(1)+' mm',''],
+  ['Neutral link direction',Math.abs(lang).toFixed(1)+'° '+(lang<0?'down':'up'),'from the chord line, forward','']
+ ]};
+}
+
+/* ---------- drawing primitives (shared by the page and the PNG) ---------- */
+function geom(c,dl,cur){
+ var p=c.p,m=c.m,a=p.a,r=p.r,d=m.d,S=m.S,L=m.L,u0=m.u0,P0=m.P0;
  var xmin=Math.min(S[0]-r,-d,-10),xmax=66,zmax=Math.max(S[1]+r,d,10),zmin=Math.min(S[1]-r,-d,-10);
  var sc=Math.min(3.5,640/(xmax-xmin+12),330/(zmax-zmin+12));
  var hx=20+(-xmin+6)*sc,hy=34+(zmax+6)*sc;
- $('lk').setAttribute('viewBox','0 0 680 '+Math.round(Math.max(240,60+(zmax-zmin+12)*sc)));
- function X(x){return (hx+x*sc).toFixed(1)}
- function Y(z){return (hy-z*sc).toFixed(1)}
+ var vbH=Math.round(Math.max(240,60+(zmax-zmin+12)*sc));
+ var X=function(x){return hx+x*sc},Y=function(z){return hy-z*sc};
  function rot(x,z,Aa){Aa*=Math.PI/180;return[x*Math.cos(Aa)+z*Math.sin(Aa),-x*Math.sin(Aa)+z*Math.cos(Aa)]}
- var el=[[0,4],[62,0.6],[62,-0.6],[0,-4]].map(function(p){return rot(p[0],p[1],dl)}).map(function(p){return X(p[0])+','+Y(p[1])}).join(' ');
- var h=cur.h,q=cur.q,P0=m.P0,u0=m.u0;
- var base=rot(a,0,dl);
+ var el=[[0,4],[62,0.6],[62,-0.6],[0,-4]].map(function(q){var t=rot(q[0],q[1],dl);return[X(t[0]),Y(t[1])]});
+ var h=cur.h,q=cur.q,base=rot(a,0,dl),te=rot(62,0,dl);
  function mid(u,w){return[(u[0]+w[0])/2,(u[1]+w[1])/2]}
- var mh=mid(base,h),ml=mid(h,q),ma=mid(S,q),te=rot(62,0,dl);
+ var mh=mid(base,h),ml=mid(h,q),ma=mid(S,q);
  var nl=[P0[0]+L*u0[0],P0[1]+L*u0[1]];
- var g='';
- g+='<line class="dash" x1="'+X(P0[0])+'" y1="'+Y(P0[1])+'" x2="'+X(nl[0])+'" y2="'+Y(nl[1])+'"/>';
- g+='<line class="dash" x1="'+X(0)+'" y1="'+Y(0)+'" x2="'+X(h[0])+'" y2="'+Y(h[1])+'"/>';
- g+='<circle class="dash" cx="'+X(0)+'" cy="'+Y(0)+'" r="'+(d*sc).toFixed(1)+'"/>';
- g+='<circle class="dash" cx="'+X(S[0])+'" cy="'+Y(S[1])+'" r="'+(r*sc).toFixed(1)+'"/>';
- g+='<polygon class="elev" points="'+el+'"/>';
- g+='<line x1="'+X(base[0])+'" y1="'+Y(base[1])+'" x2="'+X(h[0])+'" y2="'+Y(h[1])+'" stroke="#1D9E75" stroke-width="3" stroke-linecap="round"/>';
- g+='<line x1="'+X(h[0])+'" y1="'+Y(h[1])+'" x2="'+X(q[0])+'" y2="'+Y(q[1])+'" stroke="#D85A30" stroke-width="2.5" stroke-linecap="round"/>';
- g+='<line x1="'+X(S[0])+'" y1="'+Y(S[1])+'" x2="'+X(q[0])+'" y2="'+Y(q[1])+'" stroke="#7F77DD" stroke-width="3" stroke-linecap="round"/>';
- [[0,0,5],[h[0],h[1],3.5],[q[0],q[1],3.5],[S[0],S[1],5]].forEach(function(c){g+='<circle class="pt" cx="'+X(c[0])+'" cy="'+Y(c[1])+'" r="'+c[2]+'"/>'});
- g+='<text x="'+X(0)+'" y="'+(hy-26)+'" text-anchor="middle">hinge axis</text>';
- g+='<text x="'+X(te[0])+'" y="'+(+Y(te[1])-12)+'" text-anchor="middle">elevator</text>';
- g+='<text x="'+(+X(mh[0])+8)+'" y="'+(+Y(mh[1])+4)+'">horn tab</text>';
- g+='<text x="'+X(ml[0])+'" y="'+(+Y(ml[1])-9)+'" text-anchor="middle">link L</text>';
- g+='<text x="'+(+X(ma[0])-8)+'" y="'+(+Y(ma[1])+4)+'" text-anchor="end">arm r</text>';
+ var it=[];
+ var ln=function(u,w,o){var i={k:'line',x1:X(u[0]),y1:Y(u[1]),x2:X(w[0]),y2:Y(w[1])};for(var k in o)i[k]=o[k];it.push(i)};
+ ln(P0,nl,{cls:'dash'});
+ ln([0,0],h,{cls:'dash'});
+ it.push({k:'circ',x:X(0),y:Y(0),r:d*sc,cls:'dash'});
+ it.push({k:'circ',x:X(S[0]),y:Y(S[1]),r:r*sc,cls:'dash'});
+ it.push({k:'poly',pts:el,cls:'elev'});
+ ln(base,h,{col:'#1D9E75',w:3});
+ ln(h,q,{col:'#D85A30',w:2.5});
+ ln(S,q,{col:'#7F77DD',w:3});
+ [[0,0,5],[h[0],h[1],3.5],[q[0],q[1],3.5],[S[0],S[1],5]].forEach(function(o){it.push({k:'circ',x:X(o[0]),y:Y(o[1]),r:o[2],cls:'pt'})});
+ var tx=function(x,y,s,an){it.push({k:'text',x:x,y:y,s:s,an:an})};
+ tx(X(0),hy-26,'hinge axis','middle');
+ tx(X(te[0]),Y(te[1])-12,'elevator','middle');
+ tx(X(mh[0])+8,Y(mh[1])+4,'horn tab');
+ tx(X(ml[0]),Y(ml[1])-9,'link L','middle');
+ tx(X(ma[0])-8,Y(ma[1])+4,'arm r','end');
  var lower=S[1]<(P0[1]+nl[1])/2;
- g+='<text x="'+X(S[0])+'" y="'+(lower?+Y(S[1])+r*sc+18:+Y(S[1])-r*sc-10)+'" text-anchor="middle">servo shaft</text>';
- $('gx').innerHTML=g;
- function pc(T){return (100*T/CONT).toFixed(0)+'% of continuous'}
- var zS=S[1],fw=-S[0];
- var lang=Math.atan2(u0[1],-u0[0])*180/Math.PI;
- var asym=Math.abs(A.Ts-B.Ts)/Math.max(A.Ts,B.Ts);
- $('ko').innerHTML=
-  '<div>Servo shaft vs hinge axis<b>'+Math.abs(fw).toFixed(1)+' mm '+(fw>=0?'forward':'aft')+'</b>'+Math.abs(zS).toFixed(1)+' mm '+(zS<0?'below':'above')+' chord line; link L = '+L.toFixed(1)+' mm</div>'+
-  '<div>Servo travel needed<b class="'+(trav>TRAVEL?'bd':'ok')+'">'+trav.toFixed(0)+'° of '+TRAVEL+'°</b>r/d = '+(r/d).toFixed(2)+'</div>'+
-  '<div>Worst servo torque<b class="'+cls(Tw/CONT)+'">'+Tw.toFixed(2)+' N·m</b>'+pc(Tw)+'; '+(100*Tw/PEAK).toFixed(0)+'% of peak</div>'+
-  '<div>Torque at +/- max<b>'+A.Ts.toFixed(2)+' / '+B.Ts.toFixed(2)+'</b>N·m, '+(100*asym).toFixed(0)+'% apart (+ = trailing edge down)</div>'+
-  '<div>Worst link force<b>'+Fw.toFixed(0)+' N</b>'+ld+' mm rod buckles at '+Pcr.toFixed(0)+' N (SF '+SF.toFixed(1)+')</div>'+
-  '<div>Link tilt, worst<b class="'+(tw>15?'wn':'ok')+'">'+tw.toFixed(1)+'°</b>from the neutral link line</div>'+
-  '<div>This pose<b>'+dl.toFixed(1)+'° elevator</b>servo arm at '+cur.th.toFixed(1)+'°; '+cur.Ts.toFixed(2)+' N·m</div>'+
-  '<div>Horn lever at neutral<b>'+m.lever0.toFixed(1)+' mm</b>pin radius from hinge '+d.toFixed(1)+' mm</div>'+
-  '<div>Neutral link direction<b>'+Math.abs(lang).toFixed(1)+'° '+(lang<0?'down':'up')+'</b>from the chord line, forward</div>';
+ tx(X(S[0]),lower?Y(S[1])+r*sc+18:Y(S[1])-r*sc-10,'servo shaft','middle');
+ return{vbH:vbH,items:it};
+}
+function svgOf(items){
+ var f=function(x){return x.toFixed(1)};
+ return items.map(function(i){
+  if(i.k==='line')return '<line'+(i.cls?' class="'+i.cls+'"':'')+' x1="'+f(i.x1)+'" y1="'+f(i.y1)+'" x2="'+f(i.x2)+'" y2="'+f(i.y2)+'"'+(i.col?' stroke="'+i.col+'" stroke-width="'+i.w+'" stroke-linecap="round"':'')+'/>';
+  if(i.k==='circ')return '<circle class="'+i.cls+'" cx="'+f(i.x)+'" cy="'+f(i.y)+'" r="'+f(i.r)+'"/>';
+  if(i.k==='poly')return '<polygon class="'+i.cls+'" points="'+i.pts.map(function(q){return f(q[0])+','+f(q[1])}).join(' ')+'"/>';
+  return '<text x="'+f(i.x)+'" y="'+f(i.y)+'"'+(i.an?' text-anchor="'+i.an+'"':'')+'>'+i.s+'</text>';
+ }).join('');
+}
+
+/* ---------- PNG snapshot ---------- */
+var PAL={bg:'#ffffff',fg:'#1a1a1a',mu:'#5e5e5e',card:'#f4f4f2',chip:'#e9e9e6',bor:'#c9c9c4',ok:'#3b6d11',wn:'#854f0b',bd:'#a32d2d'};
+var FONT='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function wrap(ctx,text,w){var words=String(text).split(/\s+/),lines=[],cur='';words.forEach(function(wd){var t=cur?cur+' '+wd:wd;if(ctx.measureText(t).width>w&&cur){lines.push(cur);cur=wd}else cur=t});if(cur)lines.push(cur);return lines}
+function drawItems(ctx,items){
+ items.forEach(function(i){
+  ctx.save();
+  if(i.k==='text'){ctx.font='12px '+FONT;ctx.fillStyle=PAL.mu;ctx.textAlign=i.an==='middle'?'center':(i.an==='end'?'right':'left');ctx.fillText(i.s,i.x,i.y)}
+  else if(i.k==='line'){ctx.beginPath();ctx.moveTo(i.x1,i.y1);ctx.lineTo(i.x2,i.y2);
+   if(i.cls==='dash'){ctx.setLineDash([3,3]);ctx.strokeStyle=PAL.mu;ctx.lineWidth=0.6}else{ctx.strokeStyle=i.col;ctx.lineWidth=i.w;ctx.lineCap='round'}ctx.stroke()}
+  else if(i.k==='circ'){ctx.beginPath();ctx.arc(i.x,i.y,i.r,0,Math.PI*2);
+   if(i.cls==='dash'){ctx.setLineDash([3,3]);ctx.strokeStyle=PAL.mu;ctx.lineWidth=0.6;ctx.stroke()}else{ctx.fillStyle=PAL.bg;ctx.fill();ctx.strokeStyle=PAL.fg;ctx.lineWidth=1;ctx.stroke()}}
+  else if(i.k==='poly'){ctx.beginPath();i.pts.forEach(function(q,n){n?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])});ctx.closePath();ctx.fillStyle=PAL.chip;ctx.fill();ctx.strokeStyle=PAL.mu;ctx.lineWidth=1;ctx.stroke()}
+  ctx.restore();
+ });
+}
+function settingsRows(c){
+ var p=c.p,m=c.m,pos=p.pm==='pos',sg=function(x){return (x>=0?'+':'-')+Math.abs(x).toFixed(1)+'°'};
+ return[
+  ['Horn base aft of hinge a',p.a+' mm'],
+  ['Pin below chord line b',p.b+' mm'],
+  ['Servo arm r',p.r+' mm'],
+  ['Servo shaft forward of hinge',(-m.S[0]).toFixed(1)+' mm'+(pos?'':' (computed)')],
+  ['Servo shaft below chord line',(-m.S[1]).toFixed(1)+' mm'+(pos?'':' (computed)')],
+  ['Link length L',m.L.toFixed(1)+' mm'+(pos?' (computed)':'')],
+  ['Link rod diameter',p.ld+' mm'],
+  ['Max elevator travel','±'+p.dm+'°'],
+  ['Hinge moment at max travel',p.H.toFixed(2)+' N·m'],
+  ['Positioned by',pos?'shaft position':'link length'],
+  ['Servo shaft side',p.s>0?'upper side of the link':'lower side of the link'],
+  ['Neutral link direction',pos?'set by shaft position':(p.dir==='c'?'parallel to chord line':'perpendicular to hinge-pin line')],
+  ['Servo continuous torque',p.cont+' N·m'],
+  ['Servo peak torque',p.peak+' N·m'],
+  ['Servo travel',p.trav+'°'],
+  ['Pose in this picture',sg(c.pose)]
+ ];
+}
+/* paints the whole sheet; dry = measure only. Returns the height used. */
+function paint(ctx,c,cd,dry){
+ var W=PW,M=24,cw=W-2*M,y=M,p=c.p,pose=c.pose;
+ if(!dry){ctx.fillStyle=PAL.bg;ctx.fillRect(0,0,W,ctx.canvas.height/SC)}
+ var T=function(s,x,yy,font,col,al){if(dry)return;ctx.font=font;ctx.fillStyle=col;ctx.textAlign=al||'left';ctx.fillText(s,x,yy)};
+ var sgn=pose>0?'+':(pose<0?'-':'');
+ var side=pose>0?'trailing edge down':(pose<0?'trailing edge up':'neutral');
+ var atMax=Math.abs(Math.abs(pose)-p.dm)<1e-9?', maximum travel':'';
+ T('Elevator servo linkage',M,y+18,'500 20px '+FONT,PAL.fg);y+=26;
+ T('Pose '+sgn+Math.abs(pose).toFixed(1)+'° ('+side+atMax+')  |  hinge moment applied at this pose '+cd.Hp.toFixed(2)+' N·m (linear model)',M,y+14,'13px '+FONT,PAL.mu);y+=20;
+ T('Generated '+new Date().toISOString().slice(0,16).replace('T',' ')+' UTC. Positive elevator angle = trailing edge down; angles clockwise-positive in the picture.',M,y+12,'11px '+FONT,PAL.mu);y+=24;
+ /* drawing */
+ var g=geom(c,pose,cd.cur),k=cw/680,dh=g.vbH*k;
+ if(!dry){ctx.save();ctx.fillStyle=PAL.card;rr(ctx,M,y,cw,dh,12);ctx.fill();ctx.translate(M,y);ctx.scale(k,k);drawItems(ctx,g.items);ctx.restore()}
+ y+=dh+18;
+ /* settings */
+ T('Settings',M,y+12,'600 13px '+FONT,PAL.fg);y+=22;
+ var rows=settingsRows(c),colw=(cw-24)/2,half=Math.ceil(rows.length/2);
+ if(!dry){ctx.font='12px '+FONT;
+  rows.forEach(function(r,n){var cx=M+(n<half?0:colw+24),cy=y+(n%half)*19+12;
+   ctx.textAlign='left';ctx.fillStyle=PAL.mu;ctx.fillText(r[0],cx,cy);
+   ctx.textAlign='right';ctx.fillStyle=PAL.fg;ctx.fillText(r[1],cx+colw,cy);
+   ctx.strokeStyle=PAL.chip;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx,cy+5.5);ctx.lineTo(cx+colw,cy+5.5);ctx.stroke()})}
+ y+=half*19+14;
+ /* result cards */
+ T('Results',M,y+12,'600 13px '+FONT,PAL.fg);y+=22;
+ var gap=8,cwd=(cw-2*gap)/3,list=cd.list;
+ for(var i=0;i<list.length;i+=3){
+  var row=list.slice(i,i+3),hmax=0,lines=[];
+  row.forEach(function(it){ctx.font='11px '+FONT;var ls=wrap(ctx,it[2],cwd-20);lines.push(ls);hmax=Math.max(hmax,10+14+22+ls.length*14+6)});
+  row.forEach(function(it,n){
+   var x=M+n*(cwd+gap);
+   if(!dry){ctx.fillStyle=PAL.card;rr(ctx,x,y,cwd,hmax,8);ctx.fill();
+    ctx.textAlign='left';ctx.font='11px '+FONT;ctx.fillStyle=PAL.mu;ctx.fillText(it[0],x+10,y+18);
+    var fs=15;ctx.font='500 '+fs+'px '+FONT;while(ctx.measureText(it[1]).width>cwd-20&&fs>10){fs-=0.5;ctx.font='500 '+fs+'px '+FONT}
+    ctx.fillStyle=it[3]?PAL[it[3]]:PAL.fg;ctx.fillText(it[1],x+10,y+38);
+    ctx.font='11px '+FONT;ctx.fillStyle=PAL.mu;lines[n].forEach(function(l,j){ctx.fillText(l,x+10,y+54+j*14)})}
+  });
+  y+=hmax+gap;
+ }
+ y+=10;
+ /* method and assumptions */
+ T('Method and assumptions',M,y+12,'600 13px '+FONT,PAL.fg);y+=24;
+ var paras=[].slice.call(document.querySelectorAll('details p')).map(function(e){return e.textContent});
+ paras.push('Rod buckling uses E = 100 GPa, pinned ends. Hinge moment is assumed linear in elevator angle. The horn tab turns with the elevator about the hinge axis.');
+ ctx.font='11px '+FONT;
+ paras.forEach(function(t){wrap(ctx,t,cw).forEach(function(l){T(l,M,y+10,'11px '+FONT,PAL.mu);y+=15});y+=6});
+ y+=M-10;
+ return y;
+}
+function snap(sign){
+ var p=readP();if(!p){$('note').textContent='Fill in every box before saving a picture.';return}
+ var c=calc(p);if(c.err){$('note').textContent=c.err;return}
+ c.pose=sign*p.dm;
+ var cd=cardsAt(c,c.pose);if(!cd){$('note').textContent='The link cannot reach this pose (no linkage solution).';return}
+ var scratch=document.createElement('canvas').getContext('2d');
+ var H=paint(scratch,c,cd,true);
+ var cv=document.createElement('canvas');cv.width=PW*SC;cv.height=Math.ceil(H*SC);
+ var ctx=cv.getContext('2d');ctx.scale(SC,SC);paint(ctx,c,cd,false);
+ var name='linkage_'+(sign>0?'pos':'neg')+p.dm+'deg_a'+p.a+'_b'+p.b+'_r'+p.r+'.png';
+ var done=function(href,rev){var a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();document.body.removeChild(a);if(rev)setTimeout(function(){URL.revokeObjectURL(href)},4000);$('note').textContent='Saved '+name+' ('+(sign>0?'+':'-')+p.dm+'° pose) with settings, results and method.'};
+ if(cv.toBlob)cv.toBlob(function(bl){if(bl)done(URL.createObjectURL(bl),true);else done(cv.toDataURL('image/png'),false)},'image/png');
+ else done(cv.toDataURL('image/png'),false);
+}
+
+/* ---------- page update ---------- */
+function update(){
+ var p=readP();if(!p)return;
+ var cc=calc(p);
+ if(cc.err){$('note').textContent=cc.err;return}
+ var dm=p.dm,ps=$('dl_s');ps.min=-dm;ps.max=dm;
+ var dl=Math.max(-dm,Math.min(dm,p.dl));
+ ['L','L_s'].forEach(function(i){$(i).disabled=(p.pm==='pos')});
+ ['sx','sx_s','sz','sz_s'].forEach(function(i){$(i).disabled=(p.pm==='L')});
+ $('dir').disabled=(p.pm==='pos');
+ var m=cc.m,S=m.S;
+ if(p.pm==='pos'){$('L').value=m.L.toFixed(1);$('L_s').value=m.L}else{$('sx').value=(-S[0]).toFixed(1);$('sx_s').value=-S[0];$('sz').value=(-S[1]).toFixed(1);$('sz_s').value=-S[1]}
+ var cd=cardsAt(cc,dl);
+ if(!cd){$('note').textContent='The link cannot reach this travel with these lengths (no linkage solution). Change L, r, a or b.';return}
+ var gm=geom(cc,dl,cd.cur);
+ $('lk').setAttribute('viewBox','0 0 680 '+gm.vbH);
+ $('gx').innerHTML=svgOf(gm.items);
+ $('ko').innerHTML=cd.list.map(function(it){return '<div>'+it[0]+'<b'+(it[3]?' class="'+it[3]+'"':'')+'>'+it[1]+'</b>'+it[2]+'</div>'}).join('');
  $('note').textContent='Rod buckling uses E = 100 GPa, pinned ends. Hinge moment is assumed linear in elevator angle. The horn tab turns with the elevator about the hinge axis.';
+ $('snp').textContent='Save PNG at +'+dm+'° (TE down)';
+ $('snm').textContent='Save PNG at -'+dm+'° (TE up)';
  save();
 }
 
@@ -215,8 +366,10 @@ $('dl').addEventListener('change',function(){var dm=parseFloat($('dm').value),x=
 $('reset').addEventListener('click',function(){
  defs.forEach(function(d){$(d[0]).value=d[5];$(d[0]+'_s').value=d[5]});
  extras.forEach(function(e){$(e[0]).value=e[1]});
- $('sd').value='-1';$('dir').value='c';$('pm').value='pos';update();
+ $('sd').value='1';$('dir').value='c';$('pm').value='pos';update();
 });
+$('snp').addEventListener('click',function(){snap(1)});
+$('snm').addEventListener('click',function(){snap(-1)});
 load();update();
 })();
 </script>
