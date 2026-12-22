@@ -69,6 +69,7 @@ code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
 <details>
 <summary>Method and assumptions</summary>
 <p>Servo torque comes from virtual work: <code>T_servo = H × (servo lever ÷ horn lever)</code>, where each lever is the perpendicular distance from that pivot to the link line. Link force is <code>F = H ÷ horn lever</code>. The horn pin turns about the hinge axis; the horn tab leaves the chord line at <code>a</code> aft of the hinge and reaches <code>b</code> below it.</p>
+<p>Servo position can be set two ways. In shaft-position mode you type how far forward of the hinge axis and how far below the chord line the servo shaft sits; the link length follows from the tangent condition <code>L = √(D² − r²)</code>, where D is the neutral pin-to-shaft distance, and the servo arm is set perpendicular to the link at neutral. In link-length mode you type L and the shaft position follows. The unused boxes show the computed values and are locked.</p>
 <p>The link length constraint is solved numerically at each elevator angle, so lever arms and servo arm angle are exact for the geometry entered, with no small-angle assumptions. Torque is lossless (no friction or servo gearbox efficiency).</p>
 <p>The hinge moment is assumed to vary linearly with elevator angle, from zero at neutral to the entered value at maximum travel. Real hinge moments also include a tail-angle-of-attack term, so enter a design value that covers the worst case, with margin.</p>
 <p>Link buckling is Euler, pinned ends, E = 100 GPa (solid round carbon rod). The model is planar: it is exact only when the servo shaft is parallel to the hinge axis. A skewed servo needs a 3D check.</p>
@@ -84,6 +85,8 @@ var defs=[
 ['b','Pin below chord line b (mm)',-40,40,0.5,18],
 ['r','Servo arm r (mm)',6,30,0.5,12],
 ['L','Link length L (mm)',40,160,1,80],
+['sx','Servo shaft forward of hinge (mm)',20,160,1,72],
+['sz','Servo shaft below chord line (mm)',-40,80,1,30],
 ['ld','Link rod dia (mm)',2,6,0.5,3],
 ['dm','Max elevator travel (deg)',10,35,1,25],
 ['H','Hinge moment at max travel (N·m)',0.1,2,0.05,0.9],
@@ -92,44 +95,63 @@ var defs=[
 var extras=[['cont',0.588],['peak',1.961],['trav',120]];
 var html='';
 defs.forEach(function(d){html+='<label>'+d[1]+'<div class="in"><input type="number" id="'+d[0]+'" step="'+d[4]+'" value="'+d[5]+'"><input type="range" id="'+d[0]+'_s" min="'+d[2]+'" max="'+d[3]+'" step="'+d[4]+'" value="'+d[5]+'" aria-label="'+d[1]+' slider"></div></label>'});
+html+='<label>Position the servo by<select id="pm"><option value="pos">shaft position (link length follows)</option><option value="L">link length (shaft position follows)</option></select></label>';
 html+='<label>Servo shaft sits<select id="sd"><option value="-1">on the lower side of the link</option><option value="1">on the upper side of the link</option></select></label>';
 html+='<label>Neutral link direction<select id="dir"><option value="c">parallel to the chord line</option><option value="p">perpendicular to hinge-to-pin line</option></select></label>';
 $('ctl').innerHTML=html;
 
-function save(){try{var o={};defs.forEach(function(d){o[d[0]]=$(d[0]).value});extras.forEach(function(e){o[e[0]]=$(e[0]).value});o.sd=$('sd').value;o.dir=$('dir').value;localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
-function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(!o)return;defs.forEach(function(d){if(o[d[0]]!==undefined){$(d[0]).value=o[d[0]];var x=parseFloat(o[d[0]]);if(isFinite(x))$(d[0]+'_s').value=x}});extras.forEach(function(e){if(o[e[0]]!==undefined)$(e[0]).value=o[e[0]]});if(o.sd)$('sd').value=o.sd;if(o.dir)$('dir').value=o.dir}catch(e){}}
+function save(){try{var o={};defs.forEach(function(d){o[d[0]]=$(d[0]).value});extras.forEach(function(e){o[e[0]]=$(e[0]).value});o.sd=$('sd').value;o.dir=$('dir').value;o.pm=$('pm').value;localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(!o)return;defs.forEach(function(d){if(o[d[0]]!==undefined){$(d[0]).value=o[d[0]];var x=parseFloat(o[d[0]]);if(isFinite(x))$(d[0]+'_s').value=x}});extras.forEach(function(e){if(o[e[0]]!==undefined)$(e[0]).value=o[e[0]]});if(o.sd)$('sd').value=o.sd;if(o.dir)$('dir').value=o.dir;if(o.pm)$('pm').value=o.pm}catch(e){}}
 
 function mk(p){
  var P0=[p.a,-p.b],d=Math.hypot(P0[0],P0[1]);
- var u0=p.dir==='c'?[-1,0]:[P0[1]/d,-P0[0]/d],w=[-u0[1],u0[0]];
- var Ps0=[P0[0]+p.L*u0[0],P0[1]+p.L*u0[1]];
- var S=[Ps0[0]-p.s*p.r*w[0],Ps0[1]-p.s*p.r*w[1]];
+ var L=p.L,u0,w,Ps0,S;
+ if(p.pm==='pos'){
+  S=[-p.sx,-p.sz];
+  var vx=S[0]-P0[0],vz=S[1]-P0[1],dist=Math.hypot(vx,vz);
+  if(dist<=p.r*1.02)return null;
+  L=Math.sqrt(dist*dist-p.r*p.r);
+  var ph=p.s*Math.atan2(p.r,L),yx=vx/dist,yz=vz/dist;
+  u0=[yx*Math.cos(ph)-yz*Math.sin(ph),yx*Math.sin(ph)+yz*Math.cos(ph)];
+  w=[-u0[1],u0[0]];
+  Ps0=[P0[0]+L*u0[0],P0[1]+L*u0[1]];
+ }else{
+  u0=p.dir==='c'?[-1,0]:[P0[1]/d,-P0[0]/d];w=[-u0[1],u0[0]];
+  Ps0=[P0[0]+L*u0[0],P0[1]+L*u0[1]];
+  S=[Ps0[0]-p.s*p.r*w[0],Ps0[1]-p.s*p.r*w[1]];
+ }
  var a0=[Ps0[0]-S[0],Ps0[1]-S[1]];
  function rot(v,A){A*=Math.PI/180;return[v[0]*Math.cos(A)+v[1]*Math.sin(A),-v[0]*Math.sin(A)+v[1]*Math.cos(A)]}
  function Ph(dl){return rot(P0,dl)}
  function Ps(th){var v=rot(a0,th);return[S[0]+v[0],S[1]+v[1]]}
- function f(dl,th){var h=Ph(dl),q=Ps(th);return Math.hypot(h[0]-q[0],h[1]-q[1])-p.L}
+ function f(dl,th){var h=Ph(dl),q=Ps(th);return Math.hypot(h[0]-q[0],h[1]-q[1])-L}
  function solve(dl){var th=0;for(var i=0;i<80;i++){var e=1e-4,v=f(dl,th),dv=(f(dl,th+e)-v)/e;if(Math.abs(dv)<1e-9)break;var st=v/dv;th-=st;if(Math.abs(st)<1e-10)break}return Math.abs(f(dl,th))<1e-3?th:NaN}
  function cr(x,y){return x[0]*y[1]-x[1]*y[0]}
- function ev(dl,H){var th=solve(dl),h=Ph(dl),q=Ps(th);var u=[(q[0]-h[0])/p.L,(q[1]-h[1])/p.L];
+ function ev(dl,H){var th=solve(dl),h=Ph(dl),q=Ps(th);var u=[(q[0]-h[0])/L,(q[1]-h[1])/L];
   var ah=Math.abs(cr(h,u));var F=ah>1e-6?Math.abs(H)*1000/ah:Infinity;
   var as=Math.abs(cr([q[0]-S[0],q[1]-S[1]],u));
   var tilt=Math.acos(Math.max(-1,Math.min(1,u[0]*u0[0]+u[1]*u0[1])))*180/Math.PI;
   return{th:th,F:F,Ts:F*as/1000,tilt:tilt,h:h,q:q}}
- return{S:S,d:d,u0:u0,P0:P0,ev:ev,lever0:Math.abs(cr(P0,u0))};
+ return{S:S,d:d,L:L,u0:u0,P0:P0,ev:ev,lever0:Math.abs(cr(P0,u0))};
 }
 function cls(x){return x<=0.7?'ok':(x<=1?'wn':'bd')}
 
 function update(){
  var v=function(id){return parseFloat($(id).value)};
- var a=v('a'),b=v('b'),r=v('r'),L=v('L'),ld=v('ld'),dm=v('dm'),Hm=v('H'),dlr=v('dl'),CONT=v('cont'),PEAK=v('peak'),TRAVEL=v('trav');
- var s=+$('sd').value,dir=$('dir').value;
- if([a,b,r,L,ld,dm,Hm,dlr,CONT,PEAK,TRAVEL].some(function(x){return !isFinite(x)}))return;
- if(r<=0||L<=0||ld<=0||dm<=0||Hm<=0||CONT<=0||PEAK<=0){$('note').textContent='r, L, rod diameter, max travel, hinge moment and servo torques must be above zero.';return}
+ var a=v('a'),b=v('b'),r=v('r'),L=v('L'),sx=v('sx'),sz=v('sz'),ld=v('ld'),dm=v('dm'),Hm=v('H'),dlr=v('dl'),CONT=v('cont'),PEAK=v('peak'),TRAVEL=v('trav');
+ var s=+$('sd').value,dir=$('dir').value,pm=$('pm').value;
+ if([a,b,r,L,sx,sz,ld,dm,Hm,dlr,CONT,PEAK,TRAVEL].some(function(x){return !isFinite(x)}))return;
+ if(r<=0||(pm==='L'&&L<=0)||ld<=0||dm<=0||Hm<=0||CONT<=0||PEAK<=0){$('note').textContent='r, L, rod diameter, max travel, hinge moment and servo torques must be above zero.';return}
  if(Math.hypot(a,b)<5){$('note').textContent='Pin is within 5 mm of the hinge axis: move it out.';return}
  var ps=$('dl_s');ps.min=-dm;ps.max=dm;
  var dl=Math.max(-dm,Math.min(dm,dlr));
- var m=mk({a:a,b:b,L:L,r:r,s:s,dir:dir}),d=m.d,S=m.S;
+ ['L','L_s'].forEach(function(i){$(i).disabled=(pm==='pos')});
+ ['sx','sx_s','sz','sz_s'].forEach(function(i){$(i).disabled=(pm==='L')});
+ $('dir').disabled=(pm==='pos');
+ var m=mk({a:a,b:b,L:L,r:r,s:s,dir:dir,pm:pm,sx:sx,sz:sz});
+ if(!m){$('note').textContent='The servo shaft is too close to the horn pin for this arm length r. Move the shaft further away or shorten r.';return}
+ var d=m.d,S=m.S;L=m.L;
+ if(pm==='pos'){$('L').value=L.toFixed(1);$('L_s').value=L}else{$('sx').value=(-S[0]).toFixed(1);$('sx_s').value=-S[0];$('sz').value=(-S[1]).toFixed(1);$('sz_s').value=-S[1]}
  var Hp=Hm*dl/dm,cur=m.ev(dl,Hp),A=m.ev(dm,Hm),B=m.ev(-dm,Hm);
  if(![A.th,B.th,cur.th,A.Ts,B.Ts].every(isFinite)){$('note').textContent='The link cannot reach this travel with these lengths (no linkage solution). Change L, r, a or b.';return}
  var trav=Math.abs(A.th-B.th),Tw=Math.max(A.Ts,B.Ts),Fw=Math.max(A.F,B.F),tw=Math.max(A.tilt,B.tilt);
@@ -170,7 +192,7 @@ function update(){
  var lang=Math.atan2(u0[1],-u0[0])*180/Math.PI;
  var asym=Math.abs(A.Ts-B.Ts)/Math.max(A.Ts,B.Ts);
  $('ko').innerHTML=
-  '<div>Servo shaft vs hinge axis<b>'+Math.abs(fw).toFixed(1)+' mm '+(fw>=0?'forward':'aft')+'</b>'+Math.abs(zS).toFixed(1)+' mm '+(zS<0?'below':'above')+'</div>'+
+  '<div>Servo shaft vs hinge axis<b>'+Math.abs(fw).toFixed(1)+' mm '+(fw>=0?'forward':'aft')+'</b>'+Math.abs(zS).toFixed(1)+' mm '+(zS<0?'below':'above')+' chord line; link L = '+L.toFixed(1)+' mm</div>'+
   '<div>Servo travel needed<b class="'+(trav>TRAVEL?'bd':'ok')+'">'+trav.toFixed(0)+'° of '+TRAVEL+'°</b>r/d = '+(r/d).toFixed(2)+'</div>'+
   '<div>Worst servo torque<b class="'+cls(Tw/CONT)+'">'+Tw.toFixed(2)+' N·m</b>'+pc(Tw)+'; '+(100*Tw/PEAK).toFixed(0)+'% of peak</div>'+
   '<div>Torque at +/- max<b>'+A.Ts.toFixed(2)+' / '+B.Ts.toFixed(2)+'</b>N·m, '+(100*asym).toFixed(0)+'% apart (+ = trailing edge down)</div>'+
@@ -189,11 +211,11 @@ defs.forEach(function(d){
  s.addEventListener('input',function(){n.value=s.value;update()});
 });
 $('dl').addEventListener('change',function(){var dm=parseFloat($('dm').value),x=parseFloat($('dl').value);if(isFinite(dm)&&isFinite(x)){$('dl').value=Math.max(-dm,Math.min(dm,x));$('dl_s').value=$('dl').value;update()}});
-['sd','dir','cont','peak','trav'].forEach(function(i){$(i).addEventListener('input',update)});
+['sd','dir','pm','cont','peak','trav'].forEach(function(i){$(i).addEventListener('input',update)});
 $('reset').addEventListener('click',function(){
  defs.forEach(function(d){$(d[0]).value=d[5];$(d[0]+'_s').value=d[5]});
  extras.forEach(function(e){$(e[0]).value=e[1]});
- $('sd').value='-1';$('dir').value='c';update();
+ $('sd').value='-1';$('dir').value='c';$('pm').value='pos';update();
 });
 load();update();
 })();
